@@ -1,6 +1,6 @@
 'use strict';
 const Paint=(()=>{
- const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+ const canvas=document.getElementById('sky'),ctx=canvas.getContext('2d');
  let c=ctx,w,h,u,d,back,old,shift=0,seed=1,scene=0;
  const {sin,cos,PI}=Math,T=2*PI;
  const ink='#100c2d',gold='#ffcf77',cream='#fff4cc',coral='#ff685e',rose='#fa509d',aqua='#65fbe9';
@@ -184,12 +184,15 @@ const Paint=(()=>{
   canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
   ctx.setTransform(d,0,0,d,0,0);ctx.lineJoin=ctx.lineCap='round';old=null;cache(k)
  }
- function sky(t,k,dt){
+ function sky(t,k,dt,prism=false){
   if(!back)size(k);
   if(k!==scene){old=back;shift=0;cache(k)}
+  c.clearRect(0,0,w,h);
+  c.globalAlpha=prism?.47:1;
   c.drawImage(back,0,0,w,h);
+  c.globalAlpha=1;
   if(old){
-   shift+=dt*.76;c.globalAlpha=1-Math.min(1,shift);c.drawImage(old,0,0,w,h);c.globalAlpha=1;if(shift>=1)old=null
+   shift+=dt*.76;c.globalAlpha=(prism?.47:1)*(1-Math.min(1,shift));c.drawImage(old,0,0,w,h);c.globalAlpha=1;if(shift>=1)old=null
   }
   for(let i=0;i<60;i++){
    const x=(.5+.5*sin(i*310.5+t*.019))*w,y=(i*.31415%1)*h*.71;

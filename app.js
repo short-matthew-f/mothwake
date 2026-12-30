@@ -4,22 +4,22 @@ const {sin,cos,PI,atan2,hypot}=Math;
 const {canvas,c,at,pop,dot,line,glow,star,cream,aqua,gold,rose,coral,ink,T,fish,medusa,eye,halo,draw}=P;
 const {moth,crescent,bloom,crest}=Wings;
 const key='mothwake.v1',sound=$('sound'),book=$('book'),title=$('title'),veil=$('veil'),panel=$('panel');
-let save={audio:true,calm:matchMedia('(prefers-reduced-motion:reduce)').matches,assist:false,memories:[],run:null},storage=true;
+let save={prism:true,audio:true,calm:matchMedia('(prefers-reduced-motion:reduce)').matches,assist:false,memories:[],run:null},storage=true;
 try{Object.assign(save,JSON.parse(localStorage.getItem(key))||{})}catch{storage=false}
 let g=save.run||D.fresh(),mode='home',paused=false,worldT=0,last=0,ripples=[],trail=[],fly={x:.5,y:.71,a:0},stroke=null,pointer=null,point=null,lock=0,caption='',until=0,rest=0,ending=-1,keys=new Set(),choir=[],holdKey=false,trailT=0;
 function saveGame(){
  try{localStorage.setItem(key,JSON.stringify(save));return true}catch{storage=false;return false}
 }
-window.canReload=()=>mode!=='play'&&pointer===null;
+window.canReload=()=>mode==='home'&&!paused&&pointer===null;
 const glyph=d=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';
 const journal=glyph('<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/>');
 const pauseIcon=glyph('<path stroke-width="2.8" d="M8.5 6v12m7-12v12"/>');
 function icons(){
- book.innerHTML=mode==='play'?pauseIcon:journal;
- book.setAttribute('aria-label',mode==='play'?'Pause and open journal':'Dream journal');
+ book.innerHTML=mode==='drift'?glyph('<path d="M15 5l-7 7 7 7"/>'):mode==='play'?pauseIcon:journal;
+ book.setAttribute('aria-label',mode==='drift'?'Back to title':mode==='play'?'Pause and open journal':'Dream journal');
  sound.innerHTML=glyph('<path d="M4 9h4l5-4v14l-5-4H4Z"/>'+(save.audio?'<path d="M16 9q3 3 0 6m2.5-9q6 6 0 12"/>':'<path d="M16 9l6 6m0-6-6 6"/>'));
  sound.setAttribute('aria-label',save.audio?'Mute dream':'Enable sound');
- $('begin').textContent=save.run?'Resume dream':save.memories.length?'Dream again':'Begin dreaming'
+ $('begin').textContent=save.run?'Resume story':'Play the story'
 }
 let marks=[],paintDistance=0;
 let audioCtx,mix,score,loading;
@@ -52,6 +52,9 @@ function ping(k=0){
  }
 }
 function bar(){
+ document.body.dataset.mode=mode;
+ $('instruments').hidden=mode!=='drift';
+ Loom.show(mode==='home'||mode==='drift'||(mode==='play'&&save.prism));
  $('chapter').textContent=mode==='play'||mode==='lucid'?D.chapters[g.ch]:'';
  icons();title.hidden=mode!=='home';hint()
 }
@@ -110,6 +113,7 @@ function journalPage(){
   (mode==='play'?'<p>'+D.hint(g)+'.</p>':'')+
   '<p>Drag to fly. Draw a big loop around a light, or turn on Hold to wake. On a keyboard, use the arrows and hold Space.</p>'+
   '<div class="row">'+btn('assist','Hold to wake','','aria-pressed="'+save.assist+'"')+btn('calm','Quiet motion','','aria-pressed="'+save.calm+'"')+'</div>'+
+  btn('prism','Living skies','','aria-pressed="'+save.prism+'"')+
   (save.memories.length?'<div>'+save.memories.map(i=>'<details><summary>'+D.endings[i][0]+'</summary><p>'+D.endings[i][1]+'</p></details>').join('')+'</div>':'<p>Each ending leaves a memory here.</p>')+
   (!storage?'<p>Device storage is unavailable.</p>':'')+btn('close',mode==='play'?'Resume':'Return','ivory')+
   (mode==='play'?btn('home','Save and rest'):mode==='lucid'?btn('home','Wake up'):save.memories.length?btn('float','Paint a dream'):'')
@@ -164,8 +168,10 @@ function showEnd(){
 }
 panel.addEventListener('click',e=>{
  const cmd=e.target.closest('button')?.dataset.act;if(!cmd)return;
- if(cmd==='assist'||cmd==='calm'){
-  save[cmd]=!save[cmd];saveGame();journalPage();if(mode==='play')hint();return
+ if(cmd==='assist'||cmd==='calm'||cmd==='prism'){
+  save[cmd]=!save[cmd];saveGame();journalPage();
+  if(cmd==='prism'&&mode==='play')Loom.show(save.prism);
+  if(mode==='play')hint();return
  }
  veil.hidden=true;paused=false;
  if(cmd==='again')begin();
@@ -174,7 +180,7 @@ panel.addEventListener('click',e=>{
  volume()
 });
 sound.onclick=()=>{save.audio=!save.audio;if(save.audio&&mode!=='home')startAudio();volume();icons();saveGame()};
-book.onclick=()=>mode==='end'?showEnd():pause();
+book.onclick=()=>mode==='drift'?Drift.exit():mode==='end'?showEnd():pause();
 $('begin').onclick=begin;
 function process(dt){
  if(!point||!stroke||lock>0||mode!=='play')return;
@@ -195,7 +201,7 @@ function steer(p){
 }
 const coords=e=>({x:D.clamp(e.clientX/P.w,0,1),y:D.clamp(e.clientY/P.h,0,1)});
 canvas.addEventListener('pointerdown',e=>{
- if(mode==='home'||mode==='end'||paused||pointer!==null||e.button!==0)return;
+ if(mode==='home'||mode==='drift'||mode==='end'||paused||pointer!==null||e.button!==0)return;
  e.preventDefault();canvas.setPointerCapture(e.pointerId);pointer=e.pointerId;
  stroke=D.stroke();trail=[];steer(coords(e));pulse(point,aqua);if(mode==='lucid'){mark(point);paintDistance=0;stroke.ink=true}
 });
@@ -210,6 +216,7 @@ function lift(){
 canvas.addEventListener('pointerup',e=>{if(pointer===e.pointerId){steer(coords(e));lift()}});
 for(const name of ['lostpointercapture','pointercancel'])canvas.addEventListener(name,e=>{if(pointer===e.pointerId)lift()});
 addEventListener('keydown',e=>{
+ if(mode==='drift')return;
  if(e.code==='Escape'&&!e.repeat){if(!veil.hidden&&mode!=='end'){veil.hidden=true;paused=false;volume()}else if(mode==='play'||mode==='lucid')pause();return}
  if(paused||mode!=='play'||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
  e.preventDefault();keys.add(e.code);
@@ -224,37 +231,20 @@ document.addEventListener('visibilitychange',()=>{
 });
 addEventListener('pagehide',saveGame);
 addEventListener('resize',()=>{cancelInput();P.size(mode==='home'?0:g.ch)});
-function opening(t){
- const {w,h,u}=P,land=w>h,x=w*.5,y=h*(land?.51:.49)+sin(t*1.4)*u*.011;
- const r=Math.min(w*.413,h*.355);
- halo(x,y,r*.89,t);
- const range=land?Math.min(w*.39,h*.72):w*.4;
- const a=y+h*(land?-.08:.075);
- for(const s of [-1,1]){
-  const X=x+s*range;
-  medusa(X,a+sin(t*.72+s)*12,land?u*.068:u*.044,t+s,s===1?rose:aqua);
-  if(land)medusa(X+s*.09*w,a+u*.16+cos(t)*8,.04*u,t-s,s===1?aqua:rose);
-  fish(w*(s===1?.76:.24)+sin(t*.32+s)*w*.08,h*.685+cos(t*.8+s)*u*.028,u*.13,t+s,-s,s===1?aqua:coral)
- }
- glow(x,y,r,'#ff924679');
- moth(x,y,r,t,.03*sin(t*.67),true);
- if(h>w*1.36){
-  crescent(w*.14,h*.327,u*.044,t);
-  crest(w*.86,h*.327,u*.048,t)
- }
-}
 function kaleidoscope(t,ix){
  const {w,h,u}=P;
  const cx=w*.5,cy=h*.48,high=hypot(w,h)*.61;
  const warm=g.choices[1]===0;
+ const living=save.prism&&mode==='play';
  if(ix===3){
+  const alpha=living?.17:.64;
   at(cx,cy,t*.099);
   const palette=warm?['#411441','#7f225e','#fc477c','#dc7b58','#faaf61','#692277','#240f52']:['#191553','#562c87','#b84cbe','#336bba','#4bc9bf','#5848b4','#180e48'];
-  c.globalAlpha=.64;
+  c.globalAlpha=alpha;
   for(let j=28;j>=0;j--){
    const v=(j+(t*.38)%1)/28,r=high*v*v*1.53;
-   if(j===28||j===0)c.globalAlpha=.64*(j===0?v*28:1-(t*.38)%1);
-   else c.globalAlpha=.64;
+   if(j===28||j===0)c.globalAlpha=alpha*(j===0?v*28:1-(t*.38)%1);
+   else c.globalAlpha=alpha;
    c.beginPath();
    for(let i=0;i<=128;i++){
     const a=T*i/128;
@@ -279,7 +269,7 @@ function kaleidoscope(t,ix){
    line(cx+x*r,cy+y*r,cx+x*(r+v*17),cy+y*(r+v*17),i%2?aqua:cream,v*1.7)
   }
   c.globalAlpha=1
- }else if(ix===0||ix===1){
+ }else if(!living&&(ix===0||ix===1)){
   for(let i=0;i<25;i++){
    const a=i*.006+t*.11;
    c.beginPath();c.moveTo(-5,h*.23);
@@ -517,9 +507,11 @@ function frame(now){
  const dt=Math.max(0,Math.min(.065,(now-last)/1e3));last=now;
  if(!paused&&!document.hidden){
   worldT+=dt;const t=worldT*(save.calm?.23:1);
-  P.sky(t,mode==='home'?0:g.ch,dt);
-  if(mode==='home')opening(t);
+  if(mode==='home'||mode==='drift')Drift.frame(now,dt);
   else{
+   const prism=save.prism&&mode==='play';
+   if(prism)Drift.story(g,fly,now);
+   P.sky(t,g.ch,dt,prism);
    if(lock>0)lock=Math.max(0,lock-dt);
    g.t+=save.calm?dt*.6:dt;
    animateWorld(t);
@@ -530,4 +522,4 @@ function frame(now){
  }
  requestAnimationFrame(frame)
 }
-P.size(0);bar();requestAnimationFrame(frame);
+P.size(0);Drift.setup();bar();requestAnimationFrame(frame);
