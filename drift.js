@@ -1,10 +1,12 @@
 'use strict';
 const Drift=(()=>{
- let s=Fields.make(),storyField,storyKey,still=false,auto=false,age=0,idle=0;
+ let s=Fields.make(Flight.kind),storyField,storyKey,still=false,auto=false,age=0,idle=0;
  let history=[],cursor=0,album=[],url=null,fade=null,cancelClip=null,clipURL=null;
  const shelf='mothwake.album.v1';
  const fingers=new Map();
- let moved=false;
+ let moved=false,pace=1,steer=null;
+ const flying=()=>s.kind===Flight.kind;
+ const instruction=()=>flying()?'Drag to steer · Pinch to zoom · Tap to hide':'Drag to bend · Pinch to zoom · Tap to hide';
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  const arrow='<path d="M15 5l-7 7 7 7"/>';
  const play='<path d="M7 4l12 8-12 8Z" fill="currentColor"/>';
@@ -16,6 +18,8 @@ const Drift=(()=>{
   ['next','Next pattern','<path d="M9 5l7 7-7 7"/>']
  ];
  function controls(){
+  $('instruction').textContent=instruction();
+  canvas.setAttribute('aria-label',instruction());
   $('pattern').innerHTML=Fields.names[s.kind]+glyph('<path d="M6 9l6 6 6-6"/>');
   const button=$('motion');
   button.innerHTML=still?glyph(play):pauseIcon;
@@ -29,11 +33,11 @@ const Drift=(()=>{
  function enter(){
   if(mode!=='home'||paused)return;
   mode='drift';still=save.calm;age=0;
-  startAudio();volume();bar();controls();
-  canvas.setAttribute('aria-label','Drag to bend the pattern. Pinch to zoom. Tap to toggle controls.')
+  startAudio();volume();bar();controls()
  }
  function exit(){
-  close();reveal();auto=false;cancel();home();
+  close();fade?.remove();reveal();auto=false;cancel();steer=null;home();
+  $('enterDrift').textContent=flying()?'Begin flight':'Enter the drift';
   canvas.setAttribute('aria-label','Mothwake, an interactive dream. Drag to fly and circle the lights.')
  }
  function cancel(){fingers.clear();moved=true}
@@ -54,7 +58,7 @@ const Drift=(()=>{
    if(history.length>32)history.shift();
    cursor=history.length-1
   }else cursor=where;
-  s=next;age=0;Loom.refresh();controls();
+  steer=null;s=next;age=0;Loom.refresh();controls();
   if(tour&&bare)reveal(false);
   if(!tour)ping(s.kind)
  }
@@ -69,11 +73,18 @@ const Drift=(()=>{
  }
  function frame(now,dt){
   const home=mode==='home',freeze=home?save.calm:still;
-  if(!freeze)s.time+=dt*(save.calm?.13:.43);
+  if(flying()){
+   if(!freeze)s.time+=dt*(home?.12:pace*(save.calm?.32:1));
+   if(steer&&!freeze){
+    const a=1-Math.exp(-dt*13);
+    s.x+=(steer.x-s.x)*a;s.y+=(steer.y-s.y)*a;
+    if(!fingers.size&&hypot(s.x-steer.x,s.y-steer.y)<.0001)steer=null
+   }
+  }else if(!freeze)s.time+=dt*(save.calm?.13:.43);
   if(!home&&!fingers.size){
    idle+=dt;
    if(idle>6&&!document.querySelector('main :focus-visible'))reveal(false);
-   if(auto&&!still&&(age+=dt)>26)step(1,true)
+   if(auto&&!still&&(age+=dt*(flying()?pace:1))>(flying()?78:26))step(1,true)
   }
   Loom.frame(s,now,freeze)
  }
@@ -110,8 +121,9 @@ const Drift=(()=>{
    s.angle+=atan2(sin(da),cos(da))
   }else{
    const speed=2/Math.min(innerWidth,innerHeight);
-   s.x=clamp(s.x+(x-a.x)*speed,-1,1);
-   s.y=clamp(s.y-(y-a.y)*speed,-1,1)
+   const aim=flying()&&!still?(steer??={x:s.x,y:s.y}):s;
+   aim.x=clamp(aim.x+(x-a.x)*speed,-1,1);
+   aim.y=clamp(aim.y-(y-a.y)*speed,-1,1)
   }
   a.x=x;a.y=y;Loom.refresh()
  }
@@ -135,9 +147,10 @@ const Drift=(()=>{
  }
  const button=(action,text,cls='')=>'<button class="'+cls+'" data-drift="'+action+'">'+text+'</button>';
  function library(){
-  const list=Fields.names.map((name,i)=>button('pick'+i,name+'<span>'+(Loom.gpu?Fields.laws[i]:'Parametric curves')+'</span>',s.kind===i?'selected':'')).join('');
+  const list=[Flight.kind,...Fields.names.slice(0,Flight.kind).keys()].map(i=>button('pick'+i,Fields.names[i]+'<span>'+(i===Flight.kind||Loom.gpu?Fields.laws[i]:'Parametric curves')+'</span>',s.kind===i?'selected':'')).join('');
   const saved=album.map((entry,i)=>button('restore'+i,'<img alt="" src="'+entry.thumb+'"><span>'+Fields.names[entry.state.kind]+'</span>')).join('');
   open('<small>Seed '+s.seed+'</small><h2>Patterns</h2><div class="patterns">'+list+'</div>'+
+   (flying()?'<div class="row tempo" role="group" aria-label="Flight speed">'+[.5,1,1.6].map((p,i)=>button('pace'+p,['Slow','Glide','Swift'][i],p===pace?'selected':'')).join('')+'</div>':'')+
    '<div class="row">'+button('reset','Recenter')+button('tour',auto?'Stop tour':'Start tour')+'</div>'+
    (saved?'<h3>Saved moments</h3><div class="moments">'+saved+'</div>':'')+
    button('close','Return','ivory'))
@@ -204,15 +217,16 @@ const Drift=(()=>{
  }
  function action(cmd){
   reveal();
-  if(cmd==='motion'){still=!still;fade?.remove();Loom.refresh();controls()}
+  if(cmd==='motion'){steer=null;still=!still;fade?.remove();Loom.refresh();controls()}
   if(cmd==='prev'||cmd==='next')step(cmd==='prev'?-1:1);
   if(cmd==='shuffle')change(Fields.make(s.kind));
   if(cmd==='keep')keep();
   if(cmd==='patterns')library();
   if(cmd==='close')close();
   if(cmd==='tour'){auto=!auto;age=0;if(auto)still=false;close();controls()}
-  if(cmd==='reset'){Object.assign(s,{x:0,y:0,angle:0,zoom:1});Loom.refresh();close()}
-  if(cmd.startsWith('pick')){close();change(Fields.make(+cmd.slice(4)))}
+  if(cmd.startsWith('pace')){pace=Number(cmd.slice(4));close()}
+  if(cmd==='reset'){steer=null;Object.assign(s,{x:0,y:0,angle:0,zoom:1});Loom.refresh();close()}
+  if(cmd.startsWith('pick')){close();auto=false;change(Fields.make(+cmd.slice(4)))}
   if(cmd.startsWith('restore')){still=true;auto=false;close();change(Fields.restore(album[+cmd.slice(7)].state))}
  }
  function setup(){
@@ -245,6 +259,12 @@ const Drift=(()=>{
    if(paused)return;
    if(e.code==='Tab')reveal();
    if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
+   if(flying()&&['KeyA','KeyD','ArrowUp','ArrowDown'].includes(e.code)){
+    e.preventDefault();steer=null;
+    if(e.code==='KeyA'||e.code==='KeyD')s.x=clamp(s.x+(e.code==='KeyA'?-.07:.07),-1,1);
+    else s.y=clamp(s.y+(e.code==='ArrowUp'?.07:-.07),-1,1);
+    Loom.refresh();return
+   }
    const cmd={ArrowLeft:'prev',ArrowRight:'next',Space:'motion',KeyS:'keep',KeyR:'shuffle'}[e.code];
    if(cmd&&!e.ctrlKey&&!e.metaKey&&!e.repeat){e.preventDefault();action(cmd)}
   })

@@ -116,3 +116,6 @@ h3{margin:5px 0 0;font:italic 25px Ebb,serif}
 @media(prefers-reduced-motion:reduce){[data-mode=drift] #instruments,[data-mode=drift] nav{transition:none}}
 #preview canvas,#preview video{max-height:38dvh;max-width:100%;display:block;margin:auto;border-radius:10px}
 #links button:disabled{color:var(--gold)}
+
+.patterns button:first-child{grid-column:1/-1}
+.tempo .selected{border-color:var(--gold);background:#372656}

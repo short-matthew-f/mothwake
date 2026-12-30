@@ -43,11 +43,12 @@ for(let n=0;n<75;n++)D.visit(g,D.sample(g,assisted,D.nodes(g)[1],390,844,.02,tru
 assert.deepEqual(g.done,[1])
 console.log('Four endings, five screen sizes, saved paths, opposite winding, hold control and near misses passed.')
 
+import Flight from './flight.js'
 import Fields from './fields.js'
 import Loops from './loops.js'
 for(const kind of Fields.names.keys()){
  assert(Fields.laws[kind])
- assert(!Fields.shader(kind).includes('undefined'))
+ if(kind!==Flight.kind)assert(!Fields.shader(kind).includes('undefined'))
  for(const seed of [0,1,15821,0xffffffff]){
   const start={...Fields.make(kind,seed),x:.41,y:-.1,time:72.54,zoom:2.5,angle:3.14}
   assert(start.params.every(x=>x>=0&&x<1))
@@ -59,4 +60,24 @@ for(const kind of Fields.names.keys()){
   for(const key of ['time','x','y','zoom','angle'])assert(Math.abs(end[key]-start[key])<1e-10)
  }
 }
-console.log('Six fields, reproducible frames, invalid saves and closed video motion passed.')
+console.log('Dreamflight, six fields, reproducible frames, invalid saves and closed video motion passed.')
+
+const sky=Fields.make(Flight.kind,15821)
+assert.equal(Fields.names[sky.kind],'Dreamflight')
+let arch=false,high=false,prev=null
+for(let i=0;i<=18000;i++){
+ sky.time=i/60
+ const view=Flight.camera(sky)
+ assert(Object.values(view).every(Number.isFinite))
+ assert(view.y>0)
+ if(prev){
+  assert(Math.abs(view.y-prev.y)<.04)
+  assert(Math.abs(view.x-prev.x)<.04)
+  assert(view.z>prev.z)
+ }
+ if(view.arch===1)arch=true
+ if(view.rise===1)high=true
+ prev=view
+}
+assert(arch&&high)
+console.log('Five virtual minutes of forward motion, folding terrain and ascent passed.')

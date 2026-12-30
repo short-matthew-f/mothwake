@@ -1,8 +1,8 @@
 'use strict';
 const Loom=(()=>{
  const host=document.getElementById('weave');
- let surface,gl,ctx,buffer,programs=[],current=null,visible=false,pixels=1200000;
- let previous=0,slow=0,dirty=true;
+ let flight,surface,gl,ctx,buffer,programs=[],current=null,visible=false,pixels=1200000;
+ let previous=0,slow=0,dirty=true,flightPixels=665000;
  const tau=Math.PI*2;
  function create(){
   surface=document.createElement('canvas');host.replaceChildren(surface)
@@ -12,8 +12,8 @@ const Loom=(()=>{
  }
  function init(){
   create();
-  gl=surface.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false});
-  if(!gl||!gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision){fallback();return}
+  gl=surface.getContext('webgl',{alpha:false,antialias:false,depth:true,stencil:false});
+  if(!gl||!gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS)||!gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision){fallback();return}
   surface.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()});
   buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
@@ -37,6 +37,11 @@ const Loom=(()=>{
   return programs[i]={p,u}
  }
  function gpu(s,w,h){
+  if(s.kind===Flight.kind){
+   flight??=Flight.init(gl,compile);
+   flight(s,w,h,flightPixels<=320000);return
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   const {p,u}=program(s.kind);
   gl.viewport(0,0,w,h);gl.useProgram(p);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
@@ -74,12 +79,12 @@ const Loom=(()=>{
   c.restore()
  }
  function draw(s,big=false,out=null){
-  const ratio=innerWidth/innerHeight,limit=big?Math.min(2560/Math.max(innerHeight,innerWidth),4):Math.min(devicePixelRatio||1,Math.sqrt(pixels/(innerWidth*innerHeight)));
+  const ratio=innerWidth/innerHeight,limit=big?Math.min(2560/Math.max(innerHeight,innerWidth),4):Math.min(devicePixelRatio||1,Math.sqrt((s.kind===Flight.kind?flightPixels:pixels)/(innerWidth*innerHeight)));
   const h=out?.height||Math.max(2,Math.round(innerHeight*limit)),w=out?.width||Math.max(2,Math.round(h*ratio));
   if(surface.width!==w||surface.height!==h){surface.width=w;surface.height=h}
   if(gl){
    try{gpu(s,w,h)}catch(err){console.warn('Using canvas curves',err);fallback();return draw(s,big,out)}
-  }else silk(s,w,h);
+  }else if(s.kind===Flight.kind)Flight.sketch(ctx,s,w,h);else silk(s,w,h);
   if(out)out.getContext('2d').drawImage(surface,0,0);
   else current=s;
   dirty=!!out
@@ -87,9 +92,13 @@ const Loom=(()=>{
  function frame(s,now,still=false){
   if(!visible)return;
   if(!dirty&&(still||now-previous<1000/60-1))return;
-  if(!still&&previous&&now-previous>40&&now-previous<250)slow++;
+  if(!still&&previous&&now-previous>40&&now-previous<750)slow++;
   else slow=Math.max(0,slow-1);
-  if(slow>=10){pixels=Math.max(270000,pixels*.68);slow=0}
+  if(slow>=10){
+   if(s.kind===Flight.kind)flightPixels=Math.max(182000,flightPixels*.64);
+   else pixels=Math.max(270000,pixels*.68);
+   slow=0
+  }
   previous=now;draw(s)
  }
  function snapshot(s,big=false){

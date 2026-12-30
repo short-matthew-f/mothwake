@@ -2,8 +2,8 @@
 // Coordinates are isotropic. Each fragment is evaluated from scratch so animation
 // can be stopped, revisited or rendered at a different resolution without history.
 const Fields=(()=>{
- const names=['Iris','Liquid silk','Ghost islands','The passage','Pearl divers','Harmonics'];
- const laws=['Polar folds and circle inversion','Nested sine waves','Quadratic Julia sets','Logarithmic spirals','Recursive circle inversion','Harmonic rose curves'];
+ const names=['Iris','Liquid silk','Ghost islands','The passage','Pearl divers','Harmonics','Dreamflight'];
+ const laws=['Polar folds and circle inversion','Nested sine waves','Quadratic Julia sets','Logarithmic spirals','Recursive circle inversion','Harmonic rose curves','Fractal river and living arches'];
  function random(seed){
   let x=seed>>>0;
   return ()=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}
@@ -230,6 +230,6 @@ const Fields=(()=>{
   return col;
  }`
  ];
- return {names,laws,make,restore,vertex,shader:i=>common+shaders[i]}
+ return {names,laws,make,restore,vertex,shader:i=>shaders[i]?common+shaders[i]:null}
 })();
 if(typeof module!=='undefined')module.exports=Fields;
